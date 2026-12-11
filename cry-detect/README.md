@@ -14,7 +14,25 @@ Camera AI "baby crying" detection can miss real crying; this add-on only looks a
 
 Timing is counted in seconds of audio, not wall-clock time.
 
-Sensor attributes: `level_dbfs` (last second's peak), `baseline_dbfs`, `threshold_dbfs`, `loud_seconds`, the configured thresholds and the add-on version. States created through the API are not kept across Home Assistant restarts, so the add-on re-posts the state every 60 seconds and on every reconnect.
+## Live settings from Home Assistant helpers
+
+With `use_helpers: true` (default) the add-on reads these helpers every 30 seconds, so the thresholds can be changed from a dashboard without touching the add-on (missing helpers fall back to the add-on options):
+
+| Helper (default name, `<name>` = camera name) | Overrides |
+| --- | --- |
+| `input_boolean.<name>_loudness_cry_detection` | on/off; when off the stream is closed and the sensor stays off |
+| `input_number.<name>_cry_floor_db` | `loud_db` |
+| `input_number.<name>_cry_above_baseline_db` | `above_baseline_db` |
+| `input_number.<name>_cry_loud_seconds` | `on_loud_seconds` |
+
+Per camera the names can be changed with `enabled_entity`, `floor_entity`, `above_entity`, `loud_seconds_entity`.
+
+## Sensors
+
+- `entity_id` (binary sensor): on while crying.
+- `level_entity` (default `sensor.<name>_sound_level`, dBFS): loudest second of every 10 seconds of audio, with `baseline_dbfs` and `threshold_dbfs` attributes. Use it in a history graph to tune the thresholds.
+
+Binary sensor attributes: `level_dbfs` (last second's peak), `baseline_dbfs`, `threshold_dbfs`, `loud_seconds`, the configured thresholds and the add-on version. States created through the API are not kept across Home Assistant restarts, so the add-on re-posts the state every 60 seconds and on every reconnect.
 
 ## Configuration
 
@@ -30,6 +48,10 @@ Sensor attributes: `level_dbfs` (last second's peak), `baseline_dbfs`, `threshol
 | `health_port` | `8097` | Read-only JSON status page on the host network (`/` always 200, `/ok` 503 when no audio arrived for 60 s). |
 
 Any stream that carries the camera's audio works; a Reolink sub stream (`h264Preview_01_sub`) has the same audio as the main stream at a fraction of the bandwidth.
+
+## Reconnects
+
+Each camera has one persistent reader. If a stream keeps ending within 5 minutes, the retry delay doubles from 10 seconds up to 5 minutes, so a struggling camera bridge is not hammered with reconnects.
 
 ## Requirements
 

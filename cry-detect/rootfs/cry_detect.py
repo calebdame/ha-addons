@@ -34,6 +34,7 @@ VERSION = os.environ.get("CRY_DETECT_VERSION", "dev")
 RATE = 16000
 CHUNKS_PER_SECOND = 10
 CHUNK_BYTES = 2 * RATE // CHUNKS_PER_SECOND  # 0.1 s of s16 mono
+SETTINGS_EVERY = 30  # seconds between reads of the Home Assistant helper entities
 
 STATUS = {}  # name -> dict shown on the health page
 STATUS_LOCK = threading.Lock()
@@ -71,13 +72,53 @@ class Camera:
         self.on_loud = int(opts["on_loud_seconds"])
         self.off_quiet = int(opts["off_quiet_seconds"])
         self.learn = int(opts["learn_seconds"])
+        self.enabled = True
+        # Sound level sensor for graphs: loudest second of every 10 s, with the current threshold.
+        self.level_entity = cam.get("level_entity") or f"sensor.{self.name}_sound_level"
+        # Optional Home Assistant helpers that override the thresholds live (editable in the HA UI).
+        # Default names: input_boolean.<name>_loudness_cry_detection, input_number.<name>_cry_floor_db,
+        # input_number.<name>_cry_above_baseline_db, input_number.<name>_cry_loud_seconds.
+        self.helpers = {}
+        if opts.get("use_helpers", True):
+            n = self.name
+            self.helpers = {
+                "enabled": cam.get("enabled_entity") or f"input_boolean.{n}_loudness_cry_detection",
+                "loud_db": cam.get("floor_entity") or f"input_number.{n}_cry_floor_db",
+                "above": cam.get("above_entity") or f"input_number.{n}_cry_above_baseline_db",
+                "on_loud": cam.get("loud_seconds_entity") or f"input_number.{n}_cry_loud_seconds",
+            }
+
+    def refresh_settings(self):
+        """Read the helper entities; a missing/unavailable helper keeps the current value."""
+        changed = []
+        for key, entity in self.helpers.items():
+            st = ha_get_state(entity)
+            if st is None or st in ("unknown", "unavailable"):
+                continue
+            try:
+                if key == "enabled":
+                    val = st == "on"
+                elif key == "on_loud":
+                    val = max(1, min(self.window, int(round(float(st)))))
+                else:
+                    val = float(st)
+            except ValueError:
+                continue
+            if getattr(self, key) != val:
+                changed.append(f"{key}={val}")
+                setattr(self, key, val)
+        if changed:
+            log(f"{self.name}: settings from Home Assistant: {', '.join(changed)}")
+        self.set_status(enabled=self.enabled, floor_dbfs=self.loud_db, above_baseline_db=self.above,
+                        on_loud_seconds=self.on_loud)
 
     def set_status(self, **kw):
         with STATUS_LOCK:
             STATUS.setdefault(self.name, {}).update(kw, updated=time.time())
 
-    def publish(self, on, level, base, loud_count):
+    def publish(self, on, level, base, loud_count, disabled=False):
         attrs = {
+            "detection_enabled": not disabled,
             "friendly_name": self.friendly_name,
             "device_class": "sound",
             "icon": "mdi:emoticon-cry-outline" if on else "mdi:emoticon-happy-outline",
@@ -91,26 +132,48 @@ class Camera:
             "on_loud_seconds": self.on_loud,
             "source": "cry-detect add-on " + VERSION,
         }
-        body = json.dumps({"state": "on" if on else "off", "attributes": attrs}).encode()
-        req = urllib.request.Request(f"{HA_URL}/states/{self.entity_id}", data=body, method="POST",
-                                     headers={"Authorization": "Bearer " + TOKEN,
-                                              "Content-Type": "application/json"})
-        try:
-            urllib.request.urlopen(req, timeout=10).read()
+        err = post_state(self.entity_id, "on" if on else "off", attrs)
+        if err:  # HA restarting, network blip: the next post retries
+            log(f"{self.name}: Home Assistant update failed: {err}")
+            self.set_status(last_post_error=err)
+        else:
             self.set_status(last_post_ok=time.time())
-        except Exception as e:  # HA restarting, network blip: the next post retries
-            log(f"{self.name}: Home Assistant update failed: {e}")
-            self.set_status(last_post_error=str(e))
+
+    def publish_level(self, peak, base):
+        attrs = {
+            "friendly_name": f"{self.name.capitalize()} sound level",
+            "unit_of_measurement": "dBFS",
+            "state_class": "measurement",
+            "icon": "mdi:volume-high",
+            "baseline_dbfs": None if base is None else round(base, 1),
+            "threshold_dbfs": round(self.loud_db if base is None else max(self.loud_db, base + self.above), 1),
+            "source": "cry-detect add-on " + VERSION,
+        }
+        post_state(self.level_entity, str(round(peak, 1)), attrs)
 
     def run(self):
+        backoff = 10
         while True:
+            self.refresh_settings()
+            if not self.enabled:
+                self.publish(False, -120.0, None, 0, disabled=True)
+                self.set_status(connected=False, crying=False)
+                time.sleep(SETTINGS_EVERY)
+                continue
+            started = time.time()
             try:
                 self.listen()
             except Exception as e:
                 log(f"{self.name}: error: {e}")
             self.set_status(connected=False)
-            log(f"{self.name}: audio stream ended, retrying in 10 s")
-            time.sleep(10)
+            if not self.enabled:
+                log(f"{self.name}: loudness detection turned off in Home Assistant")
+                continue
+            # One persistent reader; if streams keep dropping quickly, back off (10 s doubling to 5 min)
+            # so a struggling camera bridge is not hammered with reconnects.
+            backoff = 10 if time.time() - started > 300 else min(backoff * 2, 300)
+            log(f"{self.name}: audio stream ended, retrying in {backoff} s")
+            time.sleep(backoff)
 
     def listen(self):
         if self.url.startswith("rtsp"):
@@ -125,9 +188,10 @@ class Camera:
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
         seconds = deque(maxlen=self.window)  # one bool per second of audio: was that second loud?
         history = deque(maxlen=120)          # quiet per-second peaks: the room baseline
-        crying, last_push = False, 0.0
+        crying, last_push, last_settings = False, 0.0, time.time()
         audio_t, last_loud = 0.0, -1e9       # audio time in seconds since connect (sample count based)
         sec_peak, chunk_in_sec = -120.0, 0
+        level_peak, level_secs = -120.0, 0
         self.publish(False, -120.0, None, 0)  # (re)create the sensor on every (re)connect
         self.set_status(connected=True, crying=False, learning=True, connected_since=time.time())
         log(f"{self.name}: listening ({redact(self.url)})")
@@ -144,6 +208,15 @@ class Camera:
                 audio_t += 1.0
                 now = time.time()
                 self.set_status(level_dbfs=round(sec_peak, 1), last_audio=now)
+                level_peak, level_secs = max(level_peak, sec_peak), level_secs + 1
+                if level_secs >= 10:
+                    self.publish_level(level_peak, statistics.median(history) if len(history) >= self.learn else None)
+                    level_peak, level_secs = -120.0, 0
+                if now - last_settings > SETTINGS_EVERY:
+                    self.refresh_settings(); last_settings = now
+                    if not self.enabled:
+                        self.publish(False, sec_peak, None, 0, disabled=True)
+                        break
                 if len(history) < self.learn:  # learn the room first; never alert while learning
                     history.append(sec_peak)
                     if now - last_push > 60:
@@ -178,6 +251,25 @@ class Camera:
             p.wait()
 
 
+def post_state(entity_id, state, attrs):
+    body = json.dumps({"state": state, "attributes": attrs}).encode()
+    req = urllib.request.Request(f"{HA_URL}/states/{entity_id}", data=body, method="POST",
+                                 headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=10).read()
+        return None
+    except Exception as e:
+        return str(e)
+
+
+def ha_get_state(entity_id):
+    req = urllib.request.Request(f"{HA_URL}/states/{entity_id}", headers={"Authorization": "Bearer " + TOKEN})
+    try:
+        return json.load(urllib.request.urlopen(req, timeout=10))["state"]
+    except Exception:
+        return None
+
+
 def read_exact(f, n):
     data = b""
     while len(data) < n:
@@ -207,7 +299,8 @@ class Health(http.server.BaseHTTPRequestHandler):
         now = time.time()
         with STATUS_LOCK:
             cams = {k: dict(v) for k, v in STATUS.items()}
-        ok = bool(cams) and all(now - c.get("last_audio", 0) < 60 for c in cams.values())
+        ok = bool(cams) and all(not c.get("enabled", True) or now - c.get("last_audio", 0) < 120
+                                for c in cams.values())
         body = json.dumps({"ok": ok, "version": VERSION, "cameras": cams}, indent=1).encode()
         self.send_response(200 if ok or self.path != "/ok" else 503)
         self.send_header("Content-Type", "application/json")
