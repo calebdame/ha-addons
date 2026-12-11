@@ -1,0 +1,28 @@
+name: TCP Forward
+version: "0.1.0"
+slug: tcp_forward
+description: Forwards TCP ports on the Home Assistant host to devices on the LAN (for example cameras for remote apps over Tailscale)
+url: https://github.com/calebdame/ha-addons/tree/main/tcp-forward
+image: ghcr.io/calebdame/tcp-forward
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: services
+boot: auto
+host_network: true
+options:
+  forwards:
+    - name: babycam-rtsp
+      listen_port: 554
+      target: 192.168.0.137:554
+  allowed_clients:
+    - 100.64.0.0/10
+    - 192.168.0.0/24
+schema:
+  forwards:
+    - name: match(^[A-Za-z0-9_-]+$)
+      listen_port: port
+      target: match(^[A-Za-z0-9.-]+:[0-9]+$)
+  allowed_clients:
+    - str

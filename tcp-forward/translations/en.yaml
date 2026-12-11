@@ -1,0 +1,7 @@
+configuration:
+  forwards:
+    name: Forwards
+    description: One entry per port. listen_port is the port on the Home Assistant host; target is host:port on the LAN.
+  allowed_clients:
+    name: Allowed clients
+    description: Source addresses or CIDRs allowed to connect. Empty = everyone.

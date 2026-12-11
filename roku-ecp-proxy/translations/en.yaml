@@ -1,0 +1,13 @@
+configuration:
+  target:
+    name: Router port forward
+    description: host:port of the router's port forward to the TV's ECP port, for example 192.168.0.58:8060.
+  roku_ip:
+    name: Roku IP
+    description: The TV's own IP address behind the router; sent as the Host header (Roku refuses other values).
+  listen_port:
+    name: Listen port
+    description: Port on the Home Assistant host. Point the Roku integration at 127.0.0.1.
+  allowed_clients:
+    name: Allowed clients
+    description: Addresses or CIDRs that may use the proxy.
