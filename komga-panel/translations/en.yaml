@@ -1,0 +1,7 @@
+configuration:
+  komga_url:
+    name: Komga URL
+    description: Base URL of Komga, for example http://192.168.1.10:25600.
+  users:
+    name: Users
+    description: One entry per Home Assistant user (ha_user = username or user id) with that person's Komga API key.

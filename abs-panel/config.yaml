@@ -1,0 +1,25 @@
+name: Audiobookshelf Panel
+version: "0.1.0"
+slug: abs_panel
+description: Audiobookshelf in the Home Assistant sidebar, signed in automatically as the Home Assistant user (per-user ABS API keys)
+url: https://github.com/calebdame/ha-addons/tree/main/abs-panel
+image: ghcr.io/calebdame/abs-panel
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+ingress_stream: true
+panel_icon: mdi:headphones
+panel_title: Audiobookshelf
+options:
+  abs_url: http://192.168.0.48:13378
+  users: []
+schema:
+  abs_url: url
+  users:
+    - ha_user: match(^[A-Za-z0-9_.@-]+$)
+      api_key: password
