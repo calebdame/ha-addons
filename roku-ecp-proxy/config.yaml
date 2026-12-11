@@ -1,0 +1,27 @@
+name: Roku ECP Proxy
+version: "0.1.0"
+slug: roku_ecp_proxy
+description: Lets Home Assistant control a Roku TV that sits behind another router, by fixing the Host header of ECP requests
+url: https://github.com/calebdame/ha-addons/tree/main/roku-ecp-proxy
+image: ghcr.io/calebdame/roku-ecp-proxy
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: services
+boot: auto
+host_network: true
+watchdog: tcp://[HOST]:8060
+options:
+  target: 192.168.0.58:8060
+  roku_ip: 192.168.8.139
+  listen_port: 8060
+  allowed_clients:
+    - 127.0.0.1
+    - 172.30.32.0/23
+schema:
+  target: str
+  roku_ip: str
+  listen_port: port
+  allowed_clients:
+    - str

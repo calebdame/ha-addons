@@ -5,5 +5,7 @@
 | Add-on | Description |
 | --- | --- |
 | [qBittorrent UI](qbt-ui) | qBittorrent Web UI as a sidebar panel through ingress |
+| [Cry Detect](cry-detect) | Sound-level crying detector for baby cameras; sets a binary sensor |
+| [Roku ECP Proxy](roku-ecp-proxy) | Control a Roku TV behind another router (fixes ECP's Host check) |
 
 Images are built by GitHub Actions for `amd64` and `aarch64` and published to `ghcr.io/calebdame`.

@@ -1,0 +1,45 @@
+name: Cry Detect
+version: "0.1.0"
+slug: cry_detect
+description: Sound-level crying detector for baby cameras; sets a binary sensor in Home Assistant
+url: https://github.com/calebdame/ha-addons/tree/main/cry-detect
+image: ghcr.io/calebdame/cry-detect
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+watchdog: tcp://[HOST]:8097
+host_network: true
+homeassistant_api: true
+options:
+  cameras:
+    - name: calvin
+      url: rtsp://{username}:{password}@192.168.0.137:554/h264Preview_01_sub
+      username: admin
+      password: ""
+      entity_id: binary_sensor.calvin_crying_sound
+      friendly_name: Calvin crying (sound)
+  loud_db: -40
+  above_baseline_db: 20
+  window_seconds: 10
+  on_loud_seconds: 8
+  off_quiet_seconds: 45
+  learn_seconds: 60
+  health_port: 8097
+schema:
+  cameras:
+    - name: str
+      url: str
+      username: str?
+      password: password?
+      entity_id: match(^binary_sensor\.[a-z0-9_]+$)
+      friendly_name: str?
+  loud_db: float(-120,0)
+  above_baseline_db: float(0,80)
+  window_seconds: int(1,120)
+  on_loud_seconds: int(1,120)
+  off_quiet_seconds: int(1,3600)
+  learn_seconds: int(5,600)
+  health_port: port

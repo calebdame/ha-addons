@@ -3,47 +3,97 @@ name: Build add-on images
 on:
   push:
     branches: [main]
-    paths:
-      - "qbt-ui/**"
-      - ".github/workflows/build.yml"
   pull_request:
-    paths:
-      - "qbt-ui/**"
-      - ".github/workflows/build.yml"
   workflow_dispatch:
+    inputs:
+      addon:
+        description: Add-on folder to rebuild (empty = all)
+        required: false
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    outputs:
+      addons: ${{ steps.pick.outputs.addons }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pick add-ons to build
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          INPUT: ${{ github.event.inputs.addon }}
+        run: |
+          all="$(for d in */config.yaml; do dirname "$d"; done)"
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            if [ -n "$INPUT" ]; then picked="$INPUT"; else picked="$all"; fi
+          else
+            if [ "$EVENT" = "pull_request" ]; then from="$BASE"; else from="$BEFORE"; fi
+            if [ -z "$from" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then
+              changed="$(git ls-files)"
+            else
+              changed="$(git diff --name-only "$from" HEAD)"
+            fi
+            if printf '%s\n' "$changed" | grep -q '^\.github/workflows/build\.yml$'; then
+              picked="$all"
+            else
+              picked="$(printf '%s\n' "$changed" | cut -d/ -f1 | sort -u | while read -r d; do [ -f "$d/config.yaml" ] && echo "$d"; done)"
+            fi
+          fi
+          json="$(printf '%s\n' $picked | jq -R . | jq -sc 'map(select(length > 0))')"
+          echo "addons=${json}" >> "$GITHUB_OUTPUT"
+          echo "building: ${json}"
+
   lint:
     name: lint
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Check add-on config
+      - name: Check add-on configs
         run: |
           python3 - <<'PY'
-          import yaml, sys
-          cfg = yaml.safe_load(open("qbt-ui/config.yaml"))
-          for key in ("name", "version", "slug", "image", "arch", "ingress_port"):
-              assert key in cfg, f"missing {key}"
-          print("config ok, version", cfg["version"])
+          import glob, yaml
+          for path in sorted(glob.glob("*/config.yaml")):
+              cfg = yaml.safe_load(open(path))
+              for key in ("name", "version", "slug", "image", "arch"):
+                  assert key in cfg, f"{path}: missing {key}"
+              assert isinstance(cfg["version"], str), f"{path}: version must be a quoted string"
+              print(path, "ok, version", cfg["version"])
           PY
       - name: shellcheck
-        run: shellcheck qbt-ui/rootfs/run.sh
+        run: |
+          files="$(git ls-files '*.sh')"
+          [ -z "$files" ] || shellcheck $files
+      - name: Python syntax
+        run: |
+          files="$(git ls-files '*.py')"
+          [ -z "$files" ] || python3 -m py_compile $files
 
-  qbt-ui:
-    name: qbt-ui image
-    needs: lint
+  build:
+    name: ${{ matrix.addon }} image
+    needs: [changes, lint]
+    if: needs.changes.outputs.addons != '[]'
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        addon: ${{ fromJSON(needs.changes.outputs.addons) }}
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
-      - name: Read version
-        id: version
+      - name: Read version and image
+        id: meta
         run: |
-          version="$(sed -n 's/^version: "\(.*\)"/\1/p' qbt-ui/config.yaml)"
+          version="$(python3 -c "import yaml; print(yaml.safe_load(open('${{ matrix.addon }}/config.yaml'))['version'])")"
+          image="$(python3 -c "import yaml; print(yaml.safe_load(open('${{ matrix.addon }}/config.yaml'))['image'])")"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -55,20 +105,17 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: qbt-ui
+          context: ${{ matrix.addon }}
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
-          build-args: VERSION=${{ steps.version.outputs.version }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
           tags: |
-            ghcr.io/calebdame/qbt-ui:${{ steps.version.outputs.version }}
-            ghcr.io/calebdame/qbt-ui:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.image }}:latest
+          cache-from: type=gha,scope=${{ matrix.addon }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.addon }}
       - name: Smoke test
+        if: hashFiles(format('{0}/smoke-test.sh', matrix.addon)) != ''
         run: |
-          docker run -d --name qbt-ui -e ALLOW_ALL=1 -e QBT_URL=http://example.com -p 8099:8099 \
-            "ghcr.io/calebdame/qbt-ui:${{ steps.version.outputs.version }}" || \
-          (docker buildx build --load -t qbt-ui-test qbt-ui && docker run -d --name qbt-ui -e ALLOW_ALL=1 -e QBT_URL=http://example.com -p 8099:8099 qbt-ui-test)
-          sleep 3
-          docker logs qbt-ui
-          curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8099/
+          docker buildx build --load -t "smoke-${{ matrix.addon }}" "${{ matrix.addon }}"
+          sh "${{ matrix.addon }}/smoke-test.sh" "smoke-${{ matrix.addon }}"

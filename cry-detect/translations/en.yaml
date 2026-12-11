@@ -1,0 +1,28 @@
+configuration:
+  cameras:
+    name: Cameras
+    description: >-
+      One entry per camera. url is the RTSP stream to listen to (any stream with the camera's audio; a sub stream
+      is enough). {username} and {password} in the url are replaced by the URL-encoded username/password fields.
+      entity_id is the binary sensor the add-on creates in Home Assistant.
+  loud_db:
+    name: Loudness floor (dBFS)
+    description: A second never counts as loud below this level.
+  above_baseline_db:
+    name: Above room baseline (dB)
+    description: A second counts as loud when its peak is this many dB above the room's 2-minute quiet median (and above the floor).
+  window_seconds:
+    name: Window (s)
+    description: Length of the sliding window of seconds.
+  on_loud_seconds:
+    name: Loud seconds to turn on
+    description: The sensor turns on when at least this many seconds of the window were loud.
+  off_quiet_seconds:
+    name: Quiet seconds to turn off
+    description: The sensor turns off after this many seconds without a loud second.
+  learn_seconds:
+    name: Learning time (s)
+    description: After every (re)connect the room baseline is learned for this long; no alerts meanwhile.
+  health_port:
+    name: Health port
+    description: Plain HTTP status page on the host network (read-only JSON), used by the watchdog and Uptime Kuma.
