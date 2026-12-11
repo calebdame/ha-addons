@@ -1,5 +1,5 @@
 name: Komga Panel
-version: "0.1.1"
+version: "0.1.2"
 slug: komga_panel
 description: Komga in the Home Assistant sidebar, signed in automatically as the Home Assistant user (per-user Komga API keys)
 url: https://github.com/calebdame/ha-addons/tree/main/komga-panel
@@ -14,7 +14,7 @@ ingress: true
 ingress_port: 8099
 ingress_stream: true
 panel_icon: mdi:book-open-page-variant
-panel_title: Reading
+panel_title: Komga
 options:
   komga_url: http://192.168.0.109:25600
   users: []
