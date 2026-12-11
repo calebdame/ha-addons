@@ -319,9 +319,11 @@ def main():
     cams = [Camera(c, opts) for c in opts["cameras"]]
     log(f"cry-detect {VERSION}: {len(cams)} camera(s); floor {opts['loud_db']} dBFS, +{opts['above_baseline_db']} dB, "
         f"{opts['on_loud_seconds']} of {opts['window_seconds']} s, off after {opts['off_quiet_seconds']} s quiet")
+    # Bind the status page first: if the port is taken the add-on fails before opening any camera stream,
+    # instead of reconnecting to every camera in a crash loop.
+    srv = http.server.ThreadingHTTPServer(("0.0.0.0", int(opts.get("health_port", 18097))), Health)
     for cam in cams:
         threading.Thread(target=cam.run, name=cam.name, daemon=True).start()
-    srv = http.server.ThreadingHTTPServer(("0.0.0.0", int(opts.get("health_port", 8097))), Health)
     srv.serve_forever()
 
 

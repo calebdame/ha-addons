@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Status page moved to port 18097 (8097 is taken on some hosts) and bound before any camera stream is opened.
+
 ## 0.2.0
 
 - Thresholds and an on/off switch per camera can come from Home Assistant helpers (read every 30 s).

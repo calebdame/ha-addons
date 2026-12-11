@@ -1,5 +1,5 @@
 name: Cry Detect
-version: "0.2.0"
+version: "0.2.1"
 slug: cry_detect
 description: Sound-level crying detector for baby cameras; sets a binary sensor in Home Assistant
 url: https://github.com/calebdame/ha-addons/tree/main/cry-detect
@@ -10,7 +10,7 @@ arch:
 init: false
 startup: application
 boot: auto
-watchdog: tcp://[HOST]:8097
+watchdog: tcp://[HOST]:18097
 host_network: true
 homeassistant_api: true
 options:
@@ -28,7 +28,7 @@ options:
   off_quiet_seconds: 45
   learn_seconds: 60
   use_helpers: true
-  health_port: 8097
+  health_port: 18097
 schema:
   cameras:
     - name: match(^[a-z0-9_]+$)

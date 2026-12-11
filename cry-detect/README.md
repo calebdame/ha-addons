@@ -45,7 +45,7 @@ Binary sensor attributes: `level_dbfs` (last second's peak), `baseline_dbfs`, `t
 | `on_loud_seconds` | `8` | Loud seconds in the window that turn the sensor on. |
 | `off_quiet_seconds` | `45` | Quiet seconds that turn it off. |
 | `learn_seconds` | `60` | Baseline learning time after every (re)connect. |
-| `health_port` | `8097` | Read-only JSON status page on the host network (`/` always 200, `/ok` 503 when no audio arrived for 60 s). |
+| `health_port` | `18097` | Read-only JSON status page on the host network (`/` always 200, `/ok` 503 when no audio arrived for 60 s). |
 
 Any stream that carries the camera's audio works; a Reolink sub stream (`h264Preview_01_sub`) has the same audio as the main stream at a fraction of the bandwidth.
 

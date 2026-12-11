@@ -6,4 +6,4 @@
 
 Tuning: watch the sensor's `level_dbfs` and `baseline_dbfs` attributes while the room is quiet and while the baby cries. Raise `loud_db` or `above_baseline_db` if talking or play triggers it; lower `on_loud_seconds` if short cries are missed.
 
-Status page: `http://<home-assistant-ip>:8097/` (read-only JSON).
+Status page: `http://<home-assistant-ip>:18097/` (read-only JSON).
