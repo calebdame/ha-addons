@@ -6,7 +6,7 @@ Shows Komga as a Home Assistant sidebar panel through ingress, **signed in autom
 
 Home Assistant's ingress tells the add-on which HA user is asking (`X-Remote-User-Id` / `X-Remote-User-Name`). The add-on maps that user to a Komga API key from its options and proxies the request to Komga. HA users without a key get 403. Only the Supervisor's ingress proxy (172.30.32.2) can connect, so the user headers cannot be forged.
 
-Komga is not built for HA's dynamic ingress path (`/api/hassio_ingress/<token>/`), so the add-on rewrites the few absolute paths in the HTML on the way through (the same approach the official Audiobookshelf add-on uses for its own ingress).
+Komga runs under HA's dynamic ingress path (`/api/hassio_ingress/<token>/`) with two adjustments: the add-on sends the path to Komga as `X-Forwarded-Prefix` (Komga then prefixes its script and style links itself) and rewrites `window.resourceBaseUrl` in `index.html`, which the web app uses for its API calls and lazily loaded chunks.
 
 ## Configuration
 
