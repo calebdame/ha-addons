@@ -1,0 +1,7 @@
+configuration:
+  immich_url:
+    name: Immich URL
+    description: Base URL of the Immich server, for example http://192.168.1.10:2283.
+  api_key:
+    name: API key
+    description: Immich API key (Account Settings > API Keys). Needs at least asset.read, asset.view and asset.download. Everyone who can open the panel sees this account's photos.
