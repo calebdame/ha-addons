@@ -1,0 +1,21 @@
+name: Tautulli
+version: "2.13.2-1"
+slug: tautulli
+description: Tautulli (Plex monitoring, history and statistics) running on Home Assistant
+url: https://github.com/calebdame/ha-addons/tree/main/tautulli
+image: ghcr.io/calebdame/tautulli
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+ports:
+  8181/tcp: 8181
+ports_description:
+  8181/tcp: Tautulli web interface
+webui: http://[HOST]:[PORT:8181]
+map:
+  - addon_config:rw
+environment:
+  TZ: America/Denver
