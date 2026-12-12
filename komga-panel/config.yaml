@@ -16,7 +16,7 @@ ingress_stream: true
 panel_icon: mdi:book-open-page-variant
 panel_title: Komga
 options:
-  komga_url: http://192.168.0.109:25600
+  komga_url: http://192.168.0.44:25600
   users: []
 schema:
   komga_url: url
