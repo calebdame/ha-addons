@@ -11,3 +11,6 @@ configuration:
   allowed_clients:
     name: Allowed clients
     description: Addresses or CIDRs that may use the proxy.
+  extra_tvs:
+    name: More TVs
+    description: One entry per extra TV. listen_ip is a loopback address such as 127.0.0.2 (point that TV's Roku integration at it), target is the router port forward for that TV, roku_ip is that TV's own address.
